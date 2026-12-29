@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Umbrella Liability Coverage Planner — Venkata Lakshmi Kothapalli</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f7f5f2;color:#1a1515;line-height:1.55}
+  main{max-width:920px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:1.9rem;line-height:1.15} .red{color:#b3121a}
+  fieldset{border:1px solid #d8cfc9;border-radius:10px;margin:16px 0;background:#fff}
+  label{display:block;margin:10px 0;font-weight:600}
+  input[type=number]{display:block;margin-top:4px;padding:8px;width:220px;max-width:100%}
+  .check{font-weight:400} .check input{margin-right:8px}
+  button{background:#b3121a;color:#fff;border:0;border-radius:8px;padding:12px 20px;font-size:1rem;cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:3px solid #121010;outline-offset:2px}
+  table{border-collapse:collapse;width:100%;background:#fff;margin:12px 0}
+  th,td{border:1px solid #e3d9d4;padding:8px;text-align:left}
+  .card{background:#fff;border:1px solid #e3d9d4;border-radius:10px;padding:16px;margin:16px 0}
+  .big{font-size:1.6rem;font-weight:800}
+</style>
+</head>
+<body>
+<main>
+  <h1>Umbrella Liability <span class="red">Coverage Planner</span></h1>
+  <p>Your auto and home policies stop at their liability limits. An umbrella policy sits on top — but only above the <em>required</em> underlying limit. This sample planner shows your exposure, the recommended umbrella, and exactly who pays on a $500k–$3M claim.</p>
+  <p><strong>Sample data only — not a quote and not insurance advice.</strong></p>
+
+  <form id="planner">
+    <fieldset>
+      <legend>Your exposure</legend>
+      <label>Net worth ($) <input type="number" id="netWorth" value="850000" min="0" step="1000"></label>
+      <label>Annual income ($) <input type="number" id="income" value="110000" min="0" step="1000"></label>
+      <label>Years of future income at risk <input type="number" id="years" value="5" min="0" max="20"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Your current limits</legend>
+      <label>Auto liability limit ($) <input type="number" id="auto" value="100000" min="0" step="5000"></label>
+      <label>Home / renters liability limit ($) <input type="number" id="home" value="300000" min="0" step="5000"></label>
+      <label>Current umbrella limit ($) <input type="number" id="umbrella" value="1000000" min="0" step="1000000"></label>
+      <label>Vehicles <input type="number" id="vehicles" value="2" min="1" max="10"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Risk factors</legend>
+      <label class="check"><input type="checkbox" id="teenDriver"> Teen driver</label>
+      <label class="check"><input type="checkbox" id="hasPool" checked> Swimming pool</label>
+      <label class="check"><input type="checkbox" id="hasDog" checked> Dog</label>
+      <label class="check"><input type="checkbox" id="hasRentalProperty"> Rental property</label>
+      <label class="check"><input type="checkbox" id="hasBoat"> Boat</label>
+      <label class="check"><input type="checkbox" id="bundleDiscount" checked> Bundle discount</label>
+    </fieldset>
+    <button type="submit">Analyze my coverage</button>
+  </form>
+
+  <section id="results" aria-live="polite"></section>
+  <p>Built by Venkata Lakshmi Kothapalli, Full Stack Developer (United States) — vlakshmik1106@gmail.com</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const money = (cents) => "$" + Math.round(cents / 100).toLocaleString("en-US");
+const cents = (id) => Math.round(Number($(id).value || 0) * 100);
+
+async function analyze(event) {
+  if (event) event.preventDefault();
+  const plan = {
+    netWorthCents: cents("netWorth"), annualIncomeCents: cents("income"),
+    futureIncomeYears: Number($("years").value),
+    autoLiabilityLimitCents: cents("auto"), homeLiabilityLimitCents: cents("home"),
+    currentUmbrellaCents: cents("umbrella"), vehicles: Number($("vehicles").value),
+    teenDriver: $("teenDriver").checked, hasPool: $("hasPool").checked,
+    hasDog: $("hasDog").checked, hasRentalProperty: $("hasRentalProperty").checked,
+    hasBoat: $("hasBoat").checked, bundleDiscount: $("bundleDiscount").checked,
+    claimsLast3Years: 0,
+  };
+  const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan) });
+  const data = await res.json();
+  if (!res.ok) { $("results").innerHTML = '<p role="alert">Please check your inputs: ' + JSON.stringify(data.fields || data.error) + "</p>"; return; }
+  const a = data.analysis;
+  const claimRows = a.claims.map((r) =>
+    "<tr><td>" + money(r.current.claimCents) + "</td><td>" + money(r.current.underlyingPaysCents) +
+    "</td><td>" + money(r.current.umbrellaPaysCents) + "</td><td><strong>" + money(r.current.outOfPocketCents) +
+    "</strong></td><td>" + money(r.fixed.outOfPocketCents) + "</td></tr>").join("");
+  const steps = a.premium.steps.map((s) =>
+    "<tr><td>" + s.label + "</td><td>" + money(s.deltaCents) + "</td><td>" + money(s.runningCents) + "</td></tr>").join("");
+  $("results").innerHTML =
+    '<div class="card"><p class="big">Score ' + a.score + "/100 — " + a.band + "</p>" +
+    "<p>Exposure " + money(a.exposureCents) + " (net worth + " + money(a.futureIncomeAtRiskCents) +
+    " of future income) → recommended umbrella <strong>" + money(a.recommendedUmbrellaCents) + "</strong>" +
+    (a.umbrellaGapCents ? ", a gap of " + money(a.umbrellaGapCents) : ", no gap") + ".</p>" +
+    (a.autoShortfallCents ? "<p>⚠ Auto limit is " + money(a.autoShortfallCents) + " below the required " + money(a.requiredAutoCents) + " — that layer is yours on a big claim.</p>" : "") +
+    "<p>Sample premium: <strong>" + money(a.premium.annualPremiumCents) + "/yr</strong> (" + money(a.premium.monthlyPremiumCents) +
+    "/mo). Fixing the umbrella gap costs about " + money(a.extraAnnualCostToFixCents) + "/yr more.</p>" +
+    "<ul>" + a.actions.map((x) => "<li>" + x + "</li>").join("") + "</ul></div>" +
+    "<h2>Who pays on a big claim?</h2><table><thead><tr><th>Claim</th><th>Auto pays</th><th>Umbrella pays</th><th>You pay now</th><th>You pay once fixed</th></tr></thead><tbody>" +
+    claimRows + "</tbody></table>" +
+    "<h2>Premium breakdown</h2><table><thead><tr><th>Step</th><th>Change</th><th>Running</th></tr></thead><tbody>" + steps + "</tbody></table>";
+}
+$("planner").addEventListener("submit", analyze);
+analyze();
+</script>
+</body>
+</html>
